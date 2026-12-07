@@ -525,7 +525,7 @@ class LliurexGuardManagerNatFreeClient:
 		if not enable_service:
 			error_stop, data_stop = self._stop_dnsmasq_service()
 			if error_stop:
-				msg_log=f"Error stopping Dnsmasq. Details: {data_stop}"
+				msg_log = f"Error stopping Dnsmasq. Details: {data_stop}"
 				print(f"[LliurexGuardManagerNatFreeClient]: {msg_log}")
 				self._write_log(msg_log)
 				return {'status': False, 'msg': "Error stopping Dnsmasq", 'data': data_stop}
