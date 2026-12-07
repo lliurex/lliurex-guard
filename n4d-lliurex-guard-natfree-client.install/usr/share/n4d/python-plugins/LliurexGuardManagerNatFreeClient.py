@@ -12,6 +12,7 @@ import urllib
 import requests
 import syslog
 import time
+import random
 from os import listdir
 from os.path import isfile,isdir,join
 from pathlib import Path
@@ -102,9 +103,7 @@ class LliurexGuardManagerNatFreeClient:
 
 	def _abort_execution(self):
 
-		if not self.first_init_path.exists():
-			return
-		else:
+		if  self.first_init_path.exists():
 			self.change_guardmode("DisableMode")
 
 	#def _abort_execution
@@ -149,7 +148,7 @@ class LliurexGuardManagerNatFreeClient:
 
 		current_mode = self.guardmanager_var.get("mode","DisableMode")
 		self._write_log(f"Current mode from server: {current_mode}")
-		result={'status': True, 'msg': "Read LliureX Guard Mode from server", 'data': current_mode}
+		result = {'status': True, 'msg': "Read LliureX Guard Mode from server", 'data': current_mode}
 		
 		return n4d.responses.build_successful_call_response(result)
 
@@ -176,6 +175,8 @@ class LliurexGuardManagerNatFreeClient:
 			ret_list = self._get_list_from_server(mode_to_set, list_to_config)
 			if not ret_list:
 				mode_to_set = "DisableMode"
+		else:
+			self._prepare_lists_folders()
 
 		if mode_to_set == "BlackMode":
 			lines = [self.set_bm_mode, self.disable_wm_mode, self.disable_whitelist_filter]
@@ -213,7 +214,7 @@ class LliurexGuardManagerNatFreeClient:
 
 		ret=ret_manage
 		result = {'status': True, 'msg': "Changed LliureX Guard Mode successfully", 'data': ret}
-		self.local_guardmode=mode_to_set
+		self.local_guardmode = mode_to_set
 		self._write_log(f"Changed LliureX Guard Mode successfully: {ret}")
 		return n4d.responses.build_successful_call_response(result)
 
@@ -243,7 +244,7 @@ class LliurexGuardManagerNatFreeClient:
 			result = {'status': True, 'msg': "Dnsmasq restarted successfully"}
 			return n4d.responses.build_successful_call_response(result)
 		else:
-			msg="Error restarting Dnsmasq"
+			msg = "Error restarting Dnsmasq"
 			result = {'status': False, 'msg':msg, 'data': data}
 			self._write_log(f"{msg}:{data}")
 			return n4d.responses.build_successful_call_response(result)
@@ -293,7 +294,7 @@ class LliurexGuardManagerNatFreeClient:
 				return n4d.responses.build_successful_call_response(result)
 
 		except Exception as e:
-			msg_log=f"Error Updating white list dns: {e}"
+			msg_log = f"Error Updating white list dns: {e}"
 			print(f"[LliurexGuardManagerNatFreeClient]: {msg_log}")
 			result = {'status': False, 'msg': 'Error updating white list dns', 'data': str(e)}
 			self._write_log(msg_log)
@@ -316,7 +317,7 @@ class LliurexGuardManagerNatFreeClient:
 
 			return any('alu' in item for item in flavours)
 		except (subprocess.CalledProcessError, FileNotFoundError) as e:
-			msg_log = "Error checking LliureX version: {e}"
+			msg_log = f"Error checking LliureX version: {e}"
 			print(f"[LliurexGuardManagerNatFreeClient]: {msg_log}")
 			self._write_log(msg_log)
 			return False
@@ -393,11 +394,11 @@ class LliurexGuardManagerNatFreeClient:
 				self.blacklist_dir.mkdir(parents=True, exist_ok=True)
 			elif mode_to_set == "WhiteMode":
 				self.whitelist_dir.mkdir(parents=True, exist_ok=True)
-			return {"status":True,"data":""}
+			return {"status": True, "data": ""}
 		except OSError as e:
 			msg_log = f"Error creating configuration directories: {e}"
 			print(f"[LliurexGuardManagerNatFreeClient]: {msg_log}")
-			return {"status":False,"data":e}
+			return {"status": False, "data": e}
 
 	#def _create_guardmode_conf_dir
 
@@ -463,25 +464,30 @@ class LliurexGuardManagerNatFreeClient:
 		update_dns = (mode_to_set == "WhiteMode")
 		default_path = self.blacklist_dir if mode_to_set == "BlackMode" else self.whitelist_dir
 
-		if default_path.exists():
-			for file in default_path.iterdir():
-				if file.is_file():
-					try:
-						file.unlink()
-					except OSError as e:
-						print(f"[LliurexGuardManagerNatFreeClient]: Warning, could not delete {file.name}: {e}")
-		else:
-			default_path.parent.mkdir(parents=True, exist_ok=True)
-
-		ctx = ssl._create_unverified_context() 
+		self._prepare_lists_folders()
+		
+		ctx = ssl._create_unverified_context()
+		max_retries = 4
 
 		try:
 			for item in list_to_config:
 				tmp_url = f"{self.server_download_url}{item}"
 				tmp_path = default_path / item
-				with urllib.request.urlopen(tmp_url, context=ctx, timeout=10) as response:
-					with open(tmp_path, 'wb') as local_file:
-						local_file.write(response.read())
+				for attempt in range(1,max_retries + 1):
+					try:
+						with urllib.request.urlopen(tmp_url, context=ctx, timeout=10) as response:
+							with open(tmp_path, 'wb') as local_file:
+								local_file.write(response.read())
+						break
+					except (urllib.error.URLERROR,TimeOut) as req_err:
+						if attempt == max_retries:
+							raise
+						wait_time = attempt + random.uniform(0.5,1.5)
+						msg_log = f"Attempt {attempt}/{max_retries} failed for {item} ({req_err}"
+						time.sleept(wait_time)
+						print(f"[LliurexGuardManagerNatFreeClient]: {msg_log}")
+						
+							
 
 			if not update_dns:
 				return True
@@ -499,6 +505,23 @@ class LliurexGuardManagerNatFreeClient:
 			return False
 
 	#def _get_list_from_server
+	
+	def _prepare_lists_folders(self):
+		
+		default_paths = {self.blacklist_dir,self.whitelist_dir}
+		
+		for folder in default_paths:
+			if folder.exists() and folder.is_dir():
+				for file in folder.iterdir():
+					if file.is_file():
+						try:
+							file.unlink()
+						except OSError as e:
+							print(f"[LliurexGuardManagerNatFreeClient]: Warning, could not delete {file.name}: {e}")
+			else:
+				folder.mkdir(parents=True, exist_ok=True)
+					
+	#def _clean_lists_config
 
 	def _manage_dnsmasq_service(self, enable_service: bool):
 
@@ -610,10 +633,11 @@ class LliurexGuardManagerNatFreeClient:
 		try:
 			lines = [self.disable_bm_mode, self.disable_wm_mode, self.disable_whitelist_filter]
 			self.mode_file_path.write_text("\n".join(str(l) for l in lines) + "\n", encoding="utf-8")
-			self.local_guardmode="DisableMode"
+			self.local_guardmode = "DisableMode"
 			self._manage_dnsmasq_service(False)
+			self._prepare_lists_folders()
 		except Exception as e:
-			msg_log=f"Critial error during _safe_fallback_to_disable. Error:{e}"
+			msg_log = f"Critial error during _safe_fallback_to_disable. Error:{e}"
 			self._write_log(msg_log)
 			print(f"[LliurexGuardManagerNatFreeClient]: {msg_log}")
 
