@@ -12,6 +12,7 @@ import urllib
 import requests
 import syslog
 import time
+import random
 from os import listdir
 from os.path import isfile,isdir,join
 from pathlib import Path
@@ -105,9 +106,7 @@ class LliurexGuardManagerNatFreeClient:
 
 	def _abort_execution(self):
 
-		if not self.first_init_path.exists():
-			return
-		else:
+		if  self.first_init_path.exists():
 			self.change_guardmode("DisableMode")
 
 	#def _abort_execution
@@ -180,6 +179,8 @@ class LliurexGuardManagerNatFreeClient:
 			ret_list = self._get_list_from_server(mode_to_set, list_to_config)
 			if not ret_list:
 				mode_to_set = "DisableMode"
+		else:
+			self._prepare_lists_folders()
 
 		if mode_to_set == "BlackMode":
 			lines = [self.set_bm_mode, self.disable_wm_mode, self.disable_whitelist_filter]
@@ -458,25 +459,30 @@ class LliurexGuardManagerNatFreeClient:
 		update_dns = (mode_to_set == "WhiteMode")
 		default_path = self.blacklist_dir if mode_to_set == "BlackMode" else self.whitelist_dir
 
-		if default_path.exists():
-			for file in default_path.iterdir():
-				if file.is_file():
-					try:
-						file.unlink()
-					except OSError as e:
-						print(f"[LliurexGuardManagerNatFreeClient]: Warning, could not delete {file.name}: {e}")
-		else:
-			default_path.parent.mkdir(parents=True, exist_ok=True)
+		self._prepare_lists_folders()
 
-		ctx = ssl._create_unverified_context() 
+		ctx = ssl._create_unverified_context()
+		max_retries = 4
 
 		try:
 			for item in list_to_config:
 				tmp_url = f"{self.server_download_url}{item}"
 				tmp_path = default_path / item
-				with urllib.request.urlopen(tmp_url, context=ctx, timeout=10) as response:
-					with open(tmp_path, 'wb') as local_file:
-						local_file.write(response.read())
+				for attempt in range(1,max_retries + 1):
+					try:
+						with urllib.request.urlopen(tmp_url, context=ctx, timeout=10) as response:
+							with open(tmp_path, 'wb') as local_file:
+								local_file.write(response.read())
+						break
+					except (urllib.error.URLERROR,TimeOut) as req_err:
+						if attempt == max_retries:
+							raise
+						wait_time = attempt + random.uniform(0.5,1.5)
+						msg_log = f"Attempt {attempt}/{max_retries} failed for {item} ({req_err}"
+						time.sleept(wait_time)
+						print(f"[LliurexGuardManagerNatFreeClient]: {msg_log}")
+						
+							
 
 			if not update_dns:
 				return True
@@ -494,6 +500,23 @@ class LliurexGuardManagerNatFreeClient:
 			return False
 
 	#def _get_list_from_server
+	
+	def _prepare_lists_folders(self):
+		
+		default_paths = {self.blacklist_dir,self.whitelist_dir}
+		
+		for folder in default_paths:
+			if folder.exists() and folder.is_dir():
+				for file in folder.iterdir():
+					if file.is_file():
+						try:
+							file.unlink()
+						except OSError as e:
+							print(f"[LliurexGuardManagerNatFreeClient]: Warning, could not delete {file.name}: {e}")
+			else:
+				folder.mkdir(parents=True, exist_ok=True)
+					
+	#def _prepare_lists_folders
 
 	def _manage_dnsmasq_service(self, enable_service: bool):
 
@@ -632,6 +655,7 @@ class LliurexGuardManagerNatFreeClient:
 			self.mode_file_path.write_text("\n".join(str(l) for l in lines) + "\n", encoding="utf-8")
 			self.local_guardmode = "DisableMode"
 			self._manage_dnsmasq_service(False)
+			self._prepare_lists_folders()
 		except Exception as e:
 			msg_log = f"Critial error during _safe_fallback_to_disable. Error:{e}"
 			self._write_log(msg_log)
