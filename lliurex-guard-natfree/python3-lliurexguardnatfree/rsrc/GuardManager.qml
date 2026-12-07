@@ -225,7 +225,7 @@ Rectangle {
             }
         }
         dialogVisible: guardOptionsStackBridge.showChangeModeDialog.show
-        dialogWidth: 650
+        dialogWidth: guardOptionsStackBridge.showChangeModeDialog.modeToChange=="DisableMode"?400:650
         btnAcceptVisible: false
         btnAcceptText: ""
         btnDiscardText: i18nd("lliurex-guard-natfree","Accept")
@@ -249,7 +249,7 @@ Rectangle {
         dialogIcon: "dialog-warning"
         dialogMsg: i18nd("lliurex-guard-natfree","There are pendin changes to apply.\nDo you want to apply the changes or discard them?")
         dialogVisible: guardOptionsStackBridge.showPendingChangesDialog
-        dialogWidth: 500
+        dialogWidth: 400
         btnAcceptVisible: true
         btnAcceptText: i18nd("lliurex-guard-natfree","Apply")
         btnDiscardText: i18nd("lliurex-guard-natfree","Discard")
@@ -277,7 +277,7 @@ Rectangle {
         dialogIcon: "dialog-warning"
         dialogMsg: guardOptionsStackBridge.showRemoveListsDialog.removeAll?i18nd("lliurex-guard-natfree","Do you want select alls list to be remove?"):i18nd("lliurex-guard-natfree","Do you want select the list to be remove?")
         dialogVisible: guardOptionsStackBridge.showRemoveListsDialog.show
-        dialogWidth: 500
+        dialogWidth: 450
         btnAcceptVisible: false
         btnAcceptText: ""
         btnDiscardText: i18nd("lliurex-guard-natfree","Yes")
@@ -301,7 +301,7 @@ Rectangle {
         dialogIcon: "dialog-warning"
         dialogMsg: i18nd("lliurex-guard-natfree","Do you want select alls list to be restore?")
         dialogVisible: guardOptionsStackBridge.showRestoreListsDialog
-        dialogWidth: 500
+        dialogWidth: 450
         btnAcceptVisible: false
         btnAcceptText: ""
         btnDiscardText: i18nd("lliurex-guard-natfree","Yes")
