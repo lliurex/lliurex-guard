@@ -215,7 +215,7 @@ Rectangle {
         dialogIcon: "dialog-warning"
         dialogMsg: i18nd("lliurex-guard-natfree","Do you want delete all urls from the list?")
         dialogVisible: false
-        dialogWidth: 480
+        dialogWidth: 450
         btnAcceptVisible: false
         btnAcceptText: ""
         btnDiscardText: i18nd("lliurex-guard-natfree","Yes")
