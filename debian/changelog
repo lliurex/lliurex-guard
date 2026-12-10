@@ -1,3 +1,9 @@
+lliurex-guard (5.20.10) jammy; urgency=medium
+
+  * Dummy upgraded
+  
+ -- Juan Ramon Pelegrina <juapesai@hotmail.com>  Thu, 10 Dec 2026 12:17:05 +0100
+
 lliurex-guard (5.20.9) jammy; urgency=medium
 
   * Changed natfree n4d plugin to notify of variable changes when the list of registered clients is modified 
