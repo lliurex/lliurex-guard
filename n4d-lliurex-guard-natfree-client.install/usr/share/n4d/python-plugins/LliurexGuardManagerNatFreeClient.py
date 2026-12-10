@@ -176,9 +176,18 @@ class LliurexGuardManagerNatFreeClient:
 		enable_dnsmasq = False
 		restart_dnsmasq = False
 		base_lines = ["listen-address=127.0.0.1","interface=lo","bind-interfaces","conf-dir=/var/lib/dnsmasq/config"]
-		msg_ok = f"Changed LliureX Guard Mode successfully from {self.local_guardmode} to {mode_to_set}"
-		msg_error = f"Unable to change LliureX Guard Mode from {self.local_guardmode} to {mode_to_set}"
 		
+		if mode_to_set != self.local_guardmode:
+			msg_ok = f"Changed LliureX Guard Mode successfully from {self.local_guardmode} to {mode_to_set}"
+			msg_error = f"Unable to change LliureX Guard Mode from {self.local_guardmode} to {mode_to_set}"
+		else:
+			if mode_to_set != "DisableMode":
+				msg_ok = f"List correctly updated for {mode_to_set}"
+				msg_error = f"Error updating list for {mode_to_set}"
+			else:
+				msg_ok = "LliureX Guard disabled successfully"
+				msg_error = "Unable to disable LliureX Guard"
+
 		ret_config = self._create_guardmode_conf_dir(mode_to_set)
 
 		if not ret_config.get("status"):
@@ -525,7 +534,7 @@ class LliurexGuardManagerNatFreeClient:
 				for file in folder.iterdir():
 					if file.is_file():
 						try:
-							if file.name() != self.default_white_list_path:
+							if file.name != self.default_white_list_path.name:
 								file.unlink()
 						except OSError as e:
 							print(f"[LliurexGuardManagerNatFreeClient]: Warning, could not delete {file.name}: {e}")
