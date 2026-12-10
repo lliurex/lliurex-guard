@@ -1,3 +1,12 @@
+lliurex-guard (5.20.9) jammy; urgency=medium
+
+  * Changed natfree n4d plugin to notify of variable changes when the list of registered clients is modified 
+  * Added timestamp in lliurex-guard-natfree n4d var
+  * Changed natfree-client n4d plugin to execute trigger only if variable's timestamp has changed
+  * Resize some dialogs
+
+ -- Juan Ramon Pelegrina <juapesai@hotmail.com>  Thu, 10 Dec 2026 12:03:20 +0100
+
 lliurex-guard (5.20.8) jammy; urgency=medium
 
   * Added script to shutdown lliurex-guard-natfree when user logout
