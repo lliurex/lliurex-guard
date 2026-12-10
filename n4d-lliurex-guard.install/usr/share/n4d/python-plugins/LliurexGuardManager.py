@@ -24,7 +24,8 @@ class LliurexGuardManager:
 		self.conf_dir=Path("/etc/lliurex-guard")
 		self.blacklist_dir=self.conf_dir / "blacklist"
 		self.blacklist_disable_dir=self.conf_dir / "blacklist.d"
-		self.blacklist_redirection="169.254.254.254"
+		self.blacklist_redirection="127.0.0.5"
+		self.blacklist_redirection_old = "169.254.254.254"	
 		self.whitelist_dir=self.conf_dir / "whitelist"
 		self.whitelist_disable_dir=self.conf_dir / "whitelist.d"
 		self.whitelist_redirection="server=/"
@@ -137,10 +138,16 @@ class LliurexGuardManager:
 					if not line or "NAME" in line or "DESCRIPTION" in line:
 						continue
 
-					if self.redirection in line:
+					
+					if self.redirection in line or self.blacklist_redirection_old in line:
 						if self.guardMode == "BlackMode":
 							if "address=/" in line:
-								domain = line.split("address=/")[1].split(f"/{self.redirection}")[0]
+								if self.blacklist_redirection_old in line:
+									tmp_redirection = self.blacklist_redirection_old
+								else:
+									tmp_redirection = self.redirection
+
+								domain = line.split("address=/")[1].split(f"/{tmp_redirection}")[0]
 								content.append(f"{domain}\n")
 								count_lines += 1
 						else:
@@ -234,10 +241,21 @@ class LliurexGuardManager:
 		restart_dnsmasq = False
 		base_lines=["listen-address=127.0.0.1","interface=lo","bind-interfaces","conf-dir=/var/lib/dnsmasq/config"]
 
+		if mode_to_set != self.guardMode:
+			msg_ok = f"Changed LliureX Guard Mode successfully from {self.guardMode} to {mode_to_set}"
+			msg_error = f"Unable to change LliureX Guard Mode from {self.guardMode} to {mode_to_set}"
+		else:
+			if mode_to_set != "DisableMode":
+				msg_ok = f"List correctly updated for {mode_to_set}"
+				msg_error = f"Error updating list for {mode_to_set}"
+			else:
+				msg_ok = "LliureX Guard disabled successfully"
+				msg_error = "Unable to disable LliureX Guard"
+
 		ret_config=self._create_guardmode_conf_dir()
 
 		if not ret_config.get("status"):
-			result = {'status': False, 'msg': "Unable to change Guard Mode", 'data': ret_config.get("data")}
+			result = {'status': False, 'msg': msg_error, 'data': ret_config.get("data")}
 			return n4d.responses.build_successful_call_response(result)
 
 		if mode_to_set == "BlackMode":
@@ -257,25 +275,25 @@ class LliurexGuardManager:
 		except OSError as file_error:
 			msg_log=f"Failed to write configuration file: {file_error}"
 			print(f"[LliurexGuardManagerClient]: {msg_log}")
-			result = {'status': False, 'msg': "Unable to change Guard Mode", 'data': str(file_error)}
+			result = {'status': False, 'msg': msg_error, 'data': str(file_error)}
 			return n4d.responses.build_successful_call_response(result)
 	
 		ret_manage = self._manage_dnsmasq_service(enable_dnsmasq)
 			
 		if not ret_manage.get("status"):
 			self._safe_fallback_to_disable()
-			result = {'status': False, 'msg': "Unable to change Guard Mode", 'data': ret_manage}
+			result = {'status': False, 'msg': msg_error, 'data': ret_manage}
 			return n4d.responses.build_successful_call_response(result)
 
 		if restart_dnsmasq:
 			ret_restart=self.restart_dnsmasq().get("return")
 			if not ret_restart.get("status"):
 				self._safe_fallback_to_disable()
-				result = {'status': False, 'msg': "Unable to change Guard Mode", 'data': ret_restart}
+				result = {'status': False, 'msg': msg_error, 'data': ret_restart}
 				return n4d.responses.build_successful_call_response(result)
 
 		ret=ret_manage
-		result = {'status': True, 'msg': "Changed LliureX Guard Mode successfully", 'data': ret}
+		result = {'status': True, 'msg': msg_ok, 'data': ret}
 		self.guardMode=mode_to_set
 		return n4d.responses.build_successful_call_response(result)
 
@@ -397,9 +415,9 @@ class LliurexGuardManager:
 
 		try:
 			lines = [
-				"#listen-address = 127.0.0.1",
-				"#interface = lo",
-				"#bind-interfaces",
+				"listen-address = 127.0.0.1",
+				"interface = lo",
+				"bind-interfaces",
 				"conf-dir = /var/lib/dnsmasq/config",
 				f"{self.disable_bm_mode}",
 				f"{self.disable_wm_mode}",
@@ -599,7 +617,7 @@ class LliurexGuardManager:
 	def _safe_fallback_to_disable(self):
 
 		try:
-			lines = ["#listen-address = 127.0.0.1","#interface = lo","#bind-interfaces","conf-dir = /var/lib/dnsmasq/config",self.disable_bm_mode, self.disable_wm_mode, self.disable_whitelist_filter]
+			lines = ["listen-address = 127.0.0.1","interface = lo","bind-interfaces","conf-dir = /var/lib/dnsmasq/config",self.disable_bm_mode, self.disable_wm_mode, self.disable_whitelist_filter]
 			self.mode_file_path.write_text("\n".join(str(l) for l in lines) + "\n", encoding="utf-8")
 			self.guardmode="DisableMode"
 			self._manage_dnsmasq_service(False)
@@ -766,7 +784,6 @@ class LliurexGuardManager:
 
 	def _remove_natfree_config(self):
 
-		
 		if self.natfree_mode_file_path.exists():
 			try:
 				self.natfree_mode_file_path.unlink()
