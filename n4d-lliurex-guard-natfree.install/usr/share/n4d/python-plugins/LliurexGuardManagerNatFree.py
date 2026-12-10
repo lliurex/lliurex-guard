@@ -8,12 +8,38 @@ import pwd
 import shutil
 import ssl
 import subprocess
+import pyinotify
+import time
 from os import listdir
 from os.path import isfile,isdir,join
 from pathlib import Path
 import n4d.server.core as n4dcore
 import n4d.responses
 
+
+class _FileEventHandler(pyinotify.ProcessEvent):
+	
+	def __init__(self, target_name, callback):
+		
+		super().__init__()
+		self.target_name = target_name
+		self.callback = callback
+		
+	#def __init__
+		
+	def process_IN_CLOSE_WRITE(self, event):
+		if event.name == self.target_name:
+			self.callback()
+			
+	#def process_IN_CLOSE_WRITE
+			
+	def process_IN_MOVED_TO(self, event):
+		if event.name == self.target_name:
+			self.callback()
+			
+	#def process_IN_MOVED_TO
+			
+#class _FileEventHandler
 
 class LliurexGuardManagerNatFree:
 
@@ -25,7 +51,8 @@ class LliurexGuardManagerNatFree:
 		self.standalone_mode_file_path = Path("/etc/dnsmasq.d/lliurex-guard.conf")
 		self.blacklist_dir = self.conf_dir / "blacklist"
 		self.blacklist_disable_dir = self.conf_dir / "blacklist.d"
-		self.blacklist_redirection = "169.254.254.254"
+		self.blacklist_redirection = "127.0.0.5"
+		self.blacklist_redirection_old = "169.254.254.254"
 		self.whitelist_dir = self.conf_dir / "whitelist"
 		self.whitelist_disable_dir = self.conf_dir / "whitelist.d"
 		self.whitelist_redirection = "server=/"
@@ -33,6 +60,8 @@ class LliurexGuardManagerNatFree:
 		self.shared_folder = Path("/var/www/lliurex-guard-natfree")
 		self.resolvconf_path = Path("/etc/systemd/resolved.conf.d/lliurex-dnsmasq.conf")
 		self.network_plugin_path = Path("/usr/share/n4d/python-plugins/NetworkManager")
+		self._notifier = None
+		self.target_file = "/run/n4d/clients/clients.json"
 	
 		#def __init__
 
@@ -43,6 +72,7 @@ class LliurexGuardManagerNatFree:
 			if self._create_guardmode_conf_dir():
 				self._sync_default_whitelist()
 				self._startup()
+				self._start_file_watcher()
 
 	#def startup
 
@@ -58,7 +88,39 @@ class LliurexGuardManagerNatFree:
 				print(str(e))
 
 	#def _starup
-
+	
+	def _start_file_watcher(self):
+		
+		if self._notifier is not None and self._notifier.is_alive():
+			return
+			
+		watch_dir = os.path.dirname(self.target_file)
+		target_name = os.path.basename(self.target_file)
+		
+		if not os.path.exists(watch_dir):
+			return
+			
+		wm = pyinotify.WatchManager()
+		mask = pyinotify.IN_CLOSE_WRITE | pyinotify.IN_MOVED_TO
+		handler = _FileEventHandler(target_name, self._on_target_file_changed)
+		
+		self._notifier = pyinotify.ThreadedNotifier(wm, handler)
+		self._notifier.daemon = True
+		self._notifier.start()
+		
+		wm.add_watch(watch_dir, mask, rec=False)
+		
+	#def start_file_watcher
+		
+	def _on_target_file_changed(self):
+		
+		try:
+			self.core.variables_manager._notify_changes("LLIUREXGUARD_NATFREE", self.internal_variable)
+		except Exception as e:
+			print(f"[LliurexGuardManagerNatFree]: on_target_file_changed error: {e}")
+	
+	#def _on_target_file_changed
+	
 	def read_guardmode(self):
 		
 		try:
@@ -112,6 +174,7 @@ class LliurexGuardManagerNatFree:
 							shutil.copy2(file, self.shared_folder / file.name)
 
 			variable["list_to_config"] = active_list
+			variable["timestamp"] = time.time()
 			self.internal_variable = copy.deepcopy(variable)
 
 			self.core.set_variable("LLIUREXGUARD_NATFREE", variable)
@@ -178,10 +241,15 @@ class LliurexGuardManagerNatFree:
 					if not line or "NAME" in line or "DESCRIPTION" in line:
 						continue
 
-					if self.redirection in line:
+					if self.redirection in line or self.blacklist_redirection_old in line:
 						if self.guardMode == "BlackMode":
 							if "address=/" in line:
-								domain = line.split("address=/")[1].split(f"/{self.redirection}")[0]
+								if self.blacklist_redirection_old in line:
+									tmp_redirection = self.blacklist_redirection_old
+								else:
+									tmp_redirection = self.redirection
+								
+								domain = line.split("address=/")[1].split(f"/{tmp_redirection}")[0]
 								content.append(f"{domain}\n")
 								count_lines += 1
 						else:
@@ -280,8 +348,9 @@ class LliurexGuardManagerNatFree:
 	def _initialize_variable(self):
 		
 		self.internal_variable = {
-			"mode":"DisableMode",
-			"list_to_config":[]
+			"mode": "DisableMode",
+			"list_to_config": [],
+			"timestamp": time.tine()
 		}
 		
 	#def _initialize_variable
