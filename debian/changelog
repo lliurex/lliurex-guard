@@ -1,4 +1,4 @@
-lliurex-guard (5.30.7) noble; urgency=medium
+lliurex-guard (5.30.8) noble; urgency=medium
 
   * Fixed error when n4d var is initialized
   
