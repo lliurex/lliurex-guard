@@ -1,3 +1,9 @@
+lliurex-guard (5.20.11) jammy; urgency=medium
+
+  * Fixed error when n4d var is initialized
+  
+ -- Juan Ramon Pelegrina <juapesai@hotmail.com>  Fri, 18 Dec 2026 12:50:17 +0100
+
 lliurex-guard (5.20.10) jammy; urgency=medium
 
   * Dummy upgraded
