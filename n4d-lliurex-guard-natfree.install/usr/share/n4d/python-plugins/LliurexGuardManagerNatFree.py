@@ -350,7 +350,7 @@ class LliurexGuardManagerNatFree:
 		self.internal_variable = {
 			"mode": "DisableMode",
 			"list_to_config": [],
-			"timestamp": time.tine()
+			"timestamp": time.time()
 		}
 		
 	#def _initialize_variable
