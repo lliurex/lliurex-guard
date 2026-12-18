@@ -125,9 +125,8 @@ class LliurexGuardManagerNatFreeClient:
 
 			self.guardmanager_var = self.core.get_variable("LLIUREXGUARD_NATFREE").get("return")
 			if self.guardmanager_var is not None:
-				if self.guardmanager_var.get("timestamp",0.0) != self._last_timestamp:
-					self.guardmanager_trigger(self.guardmanager_var)
-					self.local_guardmode = self.guardmanager_var.get("mode","DisableMode")
+				self.guardmanager_trigger(self.guardmanager_var)
+				self.local_guardmode = self.guardmanager_var.get("mode","DisableMode")
 				break
 			else:
 				time.sleep(1)
@@ -140,7 +139,7 @@ class LliurexGuardManagerNatFreeClient:
 	def guardmanager_trigger(self,value):
 
 		if value is not None:
-			if value.get("timestamp",0.0) != self._last_timestamp:
+			if value.get("timestamp") != self._last_timestamp:
 				self._last_timestamp = value.get("timestamp")
 				self.change_guardmode(value.get("mode"),list_to_config=value.get("list_to_config"))
 
